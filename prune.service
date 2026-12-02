@@ -1,0 +1,14 @@
+[Unit]
+Description=Prune old Claude usage telemetry records
+
+[Service]
+Type=oneshot
+User=claude-usage
+Group=claude-usage
+ExecStart=/usr/bin/python3 /opt/claude-usage/prune.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/claude-usage
+UMask=0077

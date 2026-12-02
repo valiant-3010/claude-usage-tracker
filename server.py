@@ -53,6 +53,26 @@ document.querySelectorAll('.day-button').forEach(button => {
     event.preventDefault(); buttons[index].focus();
   });
 });
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const fmt = {
+    short: v => { for (const [lim, suf] of [[1e6, 'M'], [1e3, 'k']]) if (v >= lim) { const x = v / lim; return (x < 10 ? x.toFixed(1) : x.toFixed(0)) + suf; } return Math.round(v).toLocaleString('en-US'); },
+    usd: v => '$' + v.toFixed(2),
+    int: v => Math.round(v).toLocaleString('en-US'),
+    pct: v => Math.round(v) + '%',
+    dur: v => { const m = Math.round(v); return m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + 'm'; }
+  };
+  document.querySelectorAll('[data-count]').forEach(el => {
+    const f = fmt[el.dataset.fmt], end = Number(el.dataset.count), final = el.textContent, t0 = performance.now() + 250;
+    if (!f || !isFinite(end)) return;
+    el.textContent = f(0);
+    const tick = now => {
+      const p = Math.min(Math.max((now - t0) / 1100, 0), 1);
+      el.textContent = p < 1 ? f(end * (1 - Math.pow(1 - p, 3))) : final;
+      if (p < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
 """
 SCRIPT_HASH = base64.b64encode(hashlib.sha256(UI_SCRIPT.encode()).digest()).decode()
 
@@ -218,96 +238,183 @@ def bib(name, size=40):
 FONT_FILES = {}  # filename -> bytes, filled at startup from ./fonts (self-hosted: no third-party requests)
 
 STYLE = """
-@font-face{font-family:Archivo;src:url(/fonts/archivo.woff2) format("woff2");font-weight:400 600;font-display:swap}
+@font-face{font-family:"Fira Sans";src:url(/fonts/firasans-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Fira Sans";src:url(/fonts/firasans-600.woff2) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:"Fira Code";src:url(/fonts/firacode.woff2) format("woff2");font-weight:400 600;font-display:swap}
 @font-face{font-family:"Big Shoulders Display";src:url(/fonts/bigshoulders.woff2) format("woff2");font-weight:700 800;font-display:swap}
-:root{--chalk:#F2F4F1;--ink:#13223A;--track:#2457A8;--mark:#F7C948;--muted:#5B6A80;--rule:#13223A22;
-  --c-cache:#B9C6DA;--c-in:#6C93CF;--c-out:#13223A;color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--chalk:#0E1A2E;--ink:#E8EDF4;--muted:#9AA9BF;--rule:#E8EDF422;
-  --c-cache:#3B4D6B;--c-in:#6C93CF;--c-out:#F2F4F1}}
+@property --p{syntax:"<number>";inherits:true;initial-value:1}
+:root{--chalk:#F5F7FB;--card:#fff;--ink:#1E3A8A;--muted:#475569;--rule:#DBEAFE;--track:#1E40AF;--mark:#D97706;--on-mark:#000;
+  --soft:#E3EDFF;--warm:#FFF1D6;--warm-line:#F8DFAE;--navy:#1E3A8A;--live:#2E9E6B;--heat:30,64,175;
+  --shadow:0 4px 6px rgba(30,58,138,.05);--lift:0 14px 30px rgba(30,58,138,.14);
+  --c-cache:#BBD0F5;--c-in:#3B82F6;--c-out:#1E3A8A;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--chalk:#0B1426;--card:#13203A;--ink:#E6EDF8;--muted:#9FB0C8;--rule:#22345A;--track:#1D3F9A;
+  --soft:#182A4D;--warm:#3A2B12;--warm-line:#5A431B;--navy:#0F2A6B;--heat:108,147,207;
+  --shadow:0 4px 6px rgba(0,0,0,.3);--lift:0 14px 30px rgba(0,0,0,.45);
+  --c-cache:#3B4D6B;--c-in:#6C93CF;--c-out:#E6EDF8}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--chalk);color:var(--ink);font:15px/1.5 Archivo,system-ui,sans-serif}
-main{max-width:56rem;margin:0 auto;padding:1.5rem 16px 4rem}
-h1,h2,.name,.val,.rank,dd{font-family:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;font-variant-numeric:tabular-nums}
-h1{font-size:clamp(2rem,6vw,3.5rem);line-height:1;margin:0;font-weight:800}
-h2{font-size:1.75rem;margin:2.5rem 0 .5rem;font-weight:700}
+body{margin:0;background:var(--chalk);color:var(--ink);font:15px/1.5 "Fira Sans",system-ui,sans-serif}
+main{max-width:75rem;margin:0 auto;padding:.5rem 32px 6rem}
+h1,h2,.rank,.name{font-family:"Big Shoulders Display","Arial Narrow",Impact,sans-serif}
+.num,dd,.val,.big{font-family:"Fira Code",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+h1{font-size:clamp(2.5rem,5vw,3.9rem);line-height:.95;margin:0;font-weight:800}
+h2{font-size:1.9rem;line-height:1;margin:0 0 .6rem;font-weight:800}
 a{color:inherit}
 .note{color:var(--muted);margin:.5rem 0 0}
-a:focus-visible,input:focus-visible,button:focus-visible{outline:3px solid var(--track);outline-offset:2px}
+a:focus-visible,input:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--mark);outline-offset:2px}
 
-.top{display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-end;justify-content:space-between}
-.range{display:flex;flex-wrap:wrap;gap:.25rem}
-.range a{padding:.35rem .9rem;border-radius:999px;text-decoration:none;border:1px solid var(--rule)}
-.range a[aria-current=page]{background:var(--mark);border-color:var(--mark);color:#13223A;font-weight:600}
+.topbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem 2rem;max-width:75rem;margin:0 auto;padding:18px 32px}
+.logo{display:flex;align-items:center;gap:.6rem;text-decoration:none;font:800 1.65rem/1 "Big Shoulders Display","Arial Narrow",Impact,sans-serif}
+.logo i{width:16px;height:16px;background:var(--mark);border-radius:4px;transform:rotate(12deg)}
+.topbar nav{display:flex;flex-wrap:wrap;gap:.5rem}
+.topbar nav a{text-decoration:none;padding:.6rem 1.1rem;border-radius:999px;color:var(--muted);transition:background-color .2s}
+.topbar nav a:hover{background:var(--soft)}
+.topbar nav a[aria-current=page]{background:var(--navy);color:#fff;font-weight:600}
+.back{display:inline-block;padding:.4rem 0 .9rem;color:var(--muted);text-decoration:none;transition:transform .2s}
+.back:hover{transform:translateX(-4px)}
 
-.track{background:var(--track);color:#fff;border-radius:8px;margin:1.25rem 0;overflow:hidden}
-.lane{display:grid;grid-template-columns:2rem 44px 7rem 1fr 7.5rem;align-items:center;gap:.75rem;
-  padding:.9rem 1rem;color:#fff;text-decoration:none}
-.lane+.lane{border-top:2px dashed #ffffff80}
+.bento{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.s2{grid-column:span 2}.s3{grid-column:span 3}.s4{grid-column:span 4}.r2{grid-row:span 2}
+.tile{position:relative;min-width:0;padding:24px;background:var(--card);border:1px solid var(--rule);border-radius:24px;box-shadow:var(--shadow);
+  transition:transform .25s ease,box-shadow .25s ease;animation:tileIn .55s cubic-bezier(.34,1.56,.64,1) calc(var(--i,0) * 70ms) backwards}
+.tile:hover{transform:translateY(-3px);box-shadow:var(--lift)}
+.wide{padding:28px}
+.stat{display:flex;flex-direction:column;justify-content:space-between;gap:16px}
+.big{font-size:2.6rem;font-weight:600;line-height:1.1}
+.label{display:flex;align-items:center;gap:.65rem;color:var(--muted)}
+.ico{width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:var(--soft);color:var(--track)}
+.warm{background:var(--warm);border-color:var(--warm-line)}
+.warm .ico{background:rgba(217,119,6,.22);color:var(--ink)}
+.soft{background:var(--soft)}
+.soft .ico{background:var(--card);color:var(--mark)}
+.navy{background:var(--navy);border-color:var(--navy);color:#fff}
+.navy .label{color:inherit;opacity:.9}
+.navy .ico{background:#ffffff24;color:#fff}
+.hero{display:flex;flex-direction:column;justify-content:space-between;gap:1.5rem;min-height:260px;padding:32px}
+.hero .note{max-width:46ch;margin-top:.9rem}
+.live{display:inline-block;width:10px;height:10px;margin-right:.6rem;border-radius:50%;background:var(--live);animation:pulse 1.8s ease-out infinite}
+.live.stale{background:var(--mark);animation:none}
+
+.range{display:flex;flex-wrap:wrap;gap:.5rem}
+.range a{display:inline-flex;align-items:center;min-height:44px;padding:0 1.3rem;border-radius:999px;text-decoration:none;font-weight:600;
+  border:1px solid var(--c-cache);transition:background-color .2s,transform .2s}
+.range a:hover{transform:translateY(-2px)}
+.range a[aria-current=page]{background:var(--mark);border-color:var(--mark);color:var(--on-mark)}
+
+.trackt{padding:0;overflow:hidden;background:var(--track);border-color:var(--track);color:#fff}
+.trackt .head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.25rem 1rem;padding:24px 28px 8px}
+.trackt h2{margin:0;font-size:2.1rem;color:#fff}
+.trackt .note{margin:0;color:#ffffffd9}
+.trackt .empty{margin:0;padding:1.5rem 28px 2rem;max-width:40rem}
+.lanes{position:relative;margin-bottom:-2px}
+.lane{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1.1rem;padding:18px 24px;color:#fff;text-decoration:none;
+  border-bottom:2px dashed #ffffff66;transition:background-color .2s}
 .lane:hover{background:#ffffff1f}
 .lane:focus-visible{outline:3px solid var(--mark);outline-offset:-3px}
-.rank{font-size:1.75rem;font-weight:800;opacity:.85}
-.bib{display:block}
-.name{font-size:1.5rem;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.run{display:block;height:1.6rem;border-right:5px solid var(--mark)}
-.bar{display:block;width:var(--w);min-width:6px;height:100%;border:2px solid #fff;border-radius:0 999px 999px 0;
-  background:hsl(var(--h) 85% 62%);transform-origin:left;
-  animation:run .9s cubic-bezier(.2,.7,.2,1) calc(var(--i) * 120ms) both}
-.val{font-size:1.5rem;font-weight:700;text-align:right;animation:fade .4s calc(var(--i) * 120ms + .7s) both}
-.val small{display:block;font:400 .8rem Archivo,system-ui,sans-serif;opacity:.85}
-@keyframes run{from{transform:scaleX(0)}}
-@keyframes fade{from{opacity:0}}
-.empty{margin:0;padding:2rem 1rem;max-width:40rem}
+.rank{width:44px;text-align:right;font-size:3.2rem;font-weight:800;line-height:1;color:#ffffff80}
+.name{width:104px;font-size:1.75rem;font-weight:700;line-height:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.runbox{flex:1 1 280px;min-width:0}
+.runner{display:flex;align-items:center;width:var(--w);animation:run .9s cubic-bezier(.2,.7,.2,1) calc(var(--i) * 120ms + .3s) backwards}
+.bar{flex:1;min-width:4px;height:16px;border:2px solid #fff;border-right:0;border-radius:999px 0 0 999px;background:hsl(var(--h) 85% 62%)}
+.bib{display:block;flex:none}
+.lane:hover .bib{animation:wiggle .5s ease}
+.lane.first .bib{animation:glow 2.2s ease-in-out infinite}
+.lane .val{width:96px;text-align:right;font-size:1.6rem;font-weight:600;line-height:1.1}
+.val small{display:block;font:400 .85rem "Fira Sans",system-ui,sans-serif;opacity:.9}
+.finish{position:absolute;top:0;bottom:2px;right:124px;width:12px;opacity:.85;
+  background:repeating-conic-gradient(#fff 0 25%,transparent 0 50%) 0 0/12px 12px;animation:checker 1.6s linear infinite}
 
 .tw{overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
-th,td{padding:.5rem .75rem;text-align:right;white-space:nowrap;border-bottom:1px solid var(--rule)}
-th{font-weight:600;font-size:.85rem;color:var(--muted)}
+table{border-collapse:collapse;width:100%;font:14px "Fira Code",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+th,td{padding:.7rem .5rem;text-align:right;white-space:nowrap;border-bottom:1px solid var(--rule)}
+th{font:600 .875rem "Fira Sans",system-ui,sans-serif;color:var(--muted);border-bottom:2px solid var(--ink)}
 th:first-child,td:first-child{text-align:left}
+td:first-child{font-family:"Fira Sans",system-ui,sans-serif;font-weight:600}
+td:last-child .minimix{min-width:110px}
 
-.who{display:flex;align-items:center;gap:1.25rem;margin:1rem 0 1.5rem}
-.who p{margin:.25rem 0 0;color:var(--muted)}
-.splits{display:flex;flex-wrap:wrap;gap:0 2rem;margin:0;border-top:3px solid var(--mark)}
-.splits div{padding:.75rem 0;min-width:5.5rem}
-.splits dt{font-size:.85rem;color:var(--muted)}
-.splits dd{margin:0;font-size:2rem;font-weight:700;line-height:1.1}
 .s-cache{background:var(--c-cache);fill:var(--c-cache)}
 .s-in{background:var(--c-in);fill:var(--c-in)}
 .s-out{background:var(--c-out);fill:var(--c-out)}
-.mix{display:flex;height:1.5rem;border-radius:4px;overflow:hidden;margin:.5rem 0}
-.legend{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem;margin:0;padding:0;list-style:none}
-.legend i{display:inline-block;width:.8rem;height:.8rem;border-radius:2px;margin-right:.4rem}
-.chartwrap{overflow-x:auto}
-.chart{display:block;width:100%;min-width:480px;height:auto}
-.chart text{fill:var(--muted);font:11px Archivo,system-ui,sans-serif}
-.chart .base{stroke:var(--rule)}
-.chart .stub{fill:var(--muted);opacity:.35}
-.col{transform-origin:50% 100%;transform-box:fill-box;animation:rise .6s cubic-bezier(.2,.7,.2,1) calc(var(--i) * 20ms) both}
-@keyframes rise{from{transform:scaleY(0)}}
+.minimix,.mixbar{display:flex;overflow:hidden;background:var(--rule)}
+.minimix{height:14px;border-radius:4px}
+.mixbar{height:2rem;border-radius:10px;margin:1rem 0 .75rem}
+.minimix span,.mixbar span{transform-origin:left;animation:growx .8s cubic-bezier(.2,.7,.2,1) .6s backwards}
+.legend{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem;margin:0;padding:0;list-style:none;color:var(--muted);font-size:.9rem}
+.legend i{display:inline-block;width:.8rem;height:.8rem;border-radius:3px;margin-right:.45rem}
 
-.login{display:flex;gap:.5rem;margin-top:1rem;max-width:26rem}
-.login input{flex:1;padding:.6rem .8rem;font:inherit;color:inherit;background:transparent;border:1px solid var(--rule);border-radius:6px}
-.login button{padding:.6rem 1rem;font:inherit;font-weight:600;background:var(--mark);color:#13223A;border:0;border-radius:6px;cursor:pointer}
-@media (max-width:600px){
-  .lane{grid-template-columns:1.5rem 36px 1fr auto;grid-template-areas:"rank bib name val" "run run run run";gap:.5rem .75rem}
-  .rank{grid-area:rank}.bib{grid-area:bib}.name{grid-area:name}.val{grid-area:val}.run{grid-area:run}
-}
-@media (prefers-reduced-motion:reduce){.bar,.val,.col{animation:none}}
-"""
+.donutbox{display:flex;flex-direction:column;align-items:center;gap:1rem;text-align:center}
+.donutbox h2{align-self:flex-start;font-size:1.65rem}
+.donut{position:relative;width:160px;height:160px;border-radius:50%;
+  background:conic-gradient(var(--c-cache) 0 calc(var(--a) * var(--p) * 1%),var(--c-in) calc(var(--a) * var(--p) * 1%) calc(var(--b) * var(--p) * 1%),
+    var(--c-out) calc(var(--b) * var(--p) * 1%) calc(var(--c) * var(--p) * 1%),var(--rule) calc(var(--c) * var(--p) * 1%) 100%);
+  animation:sweep 1.2s cubic-bezier(.2,.7,.2,1) .8s backwards}
+.donut div{position:absolute;inset:22px;display:grid;place-content:center;border-radius:50%;background:var(--card)}
+.donut b{font:600 1.9rem/1 "Fira Code",ui-monospace,monospace}
+.donut small{color:var(--muted);font-size:.85rem}
 
-STYLE += """
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:1rem;margin:1.5rem 0}
-.card{border:1px solid var(--rule);border-radius:12px;padding:1rem;background:var(--rule)}
-.card strong{font-size:1.5rem;display:block}.card p{margin:.5rem 0 0}
+.spark{display:flex;align-items:flex-end;gap:3px;height:48px;margin-top:14px}
+.spark span{flex:1;height:var(--h);border-radius:3px 3px 0 0;background:var(--c-in);transform-origin:bottom;
+  animation:grow .6s cubic-bezier(.2,.7,.2,1) calc(.4s + var(--i) * 40ms) backwards}
+
+.heatrow{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1rem;margin-bottom:6px}
+.heatrow b{width:84px}
+.heatrow small{width:92px;color:var(--muted)}
+.cells{flex:1 1 320px;min-width:0;display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px}
+.cells i{height:30px;border-radius:4px;background:rgba(var(--heat),var(--a));animation:cellIn .45s ease calc(.7s + var(--i) * 16ms) backwards}
+.heataxis{display:flex;align-items:center;gap:1rem;margin-top:4px;color:var(--muted);font-size:.8rem}
+.heataxis div{flex:1;display:flex;justify-content:space-between}
+.heataxis b{width:84px}.heataxis u{width:92px}
+
+.who{display:flex;flex-wrap:wrap;align-items:center;gap:1.25rem 1.75rem}
+.who .bib{animation:drop .8s cubic-bezier(.34,1.56,.64,1) .25s backwards}
+.who .note{margin-top:.6rem}
+.mrow{padding:.8rem 0;border-top:1px solid var(--rule)}
+.mhead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.25rem 1rem}
+.mname{font-weight:600}
+.mhead .num{font-size:.875rem}
+.share{height:10px;margin-top:.5rem;border-radius:999px;background:var(--rule);overflow:hidden}
+.share span{display:block;height:100%;width:var(--w);border-radius:999px;background:var(--track);transform-origin:left;animation:growx .8s cubic-bezier(.2,.7,.2,1) .7s backwards}
+
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem;margin:0}
+.card{border:1px solid var(--rule);border-radius:16px;padding:1rem;background:var(--chalk)}
+.card strong{font-size:1.4rem;display:block}.card p{margin:.5rem 0 0}
+.cards+h2{margin-top:2rem}
 .badge{display:inline-block;font-size:.75rem;border:1px solid var(--rule);border-radius:99px;padding:.15rem .5rem}
-.daily-chart{margin:1rem 0;border:1px solid var(--rule);border-radius:12px;padding:1rem}
-.day-bars{display:flex;align-items:stretch;height:180px;gap:3px}
-.day-button{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 2px 0;border:0;border-bottom:2px solid var(--rule);background:transparent;cursor:pointer;color:var(--ink)}
-.day-button span{display:block;width:100%;min-height:0;pointer-events:none}
-.day-button:hover,.day-button[aria-pressed=true]{background:var(--rule);outline:2px solid var(--mark);outline-offset:1px}
+
+.daily-chart{margin:.75rem 0}
+.day-bars{display:flex;align-items:stretch;height:200px;gap:3px;overflow-x:auto}
+.day-button{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 2px;border:0;border-bottom:2px solid var(--rule);
+  border-radius:6px 6px 0 0;background:transparent;cursor:pointer;color:var(--ink);transition:background-color .2s}
+.day-button span{display:block;width:100%;min-height:0;pointer-events:none;transform-origin:bottom;
+  animation:grow .6s cubic-bezier(.2,.7,.2,1) calc(.4s + var(--k,0) * 18ms) backwards}
+.day-button:hover,.day-button[aria-pressed=true]{background:#d977062e;outline:2px solid var(--mark);outline-offset:1px}
 .day-button .zero{height:2px;background:var(--muted)}
-.day-details{white-space:pre-line;min-height:7.5rem;margin:1rem 0 0;padding:1rem;background:var(--rule);border-radius:8px;font-variant-numeric:tabular-nums}
+.day-details{white-space:pre-line;min-height:7.5rem;margin:1rem 0 0;padding:1rem 1.25rem;background:var(--soft);border-radius:16px;
+  font:14px "Fira Code",ui-monospace,monospace;font-variant-numeric:tabular-nums}
 .axis{display:flex;justify-content:space-between;color:var(--muted);font-size:.8rem;margin-top:.5rem}
 summary{cursor:pointer;font-weight:600;padding:1rem 0}
+
+.sheet{padding:28px;background:var(--card);border:1px solid var(--rule);border-radius:24px;box-shadow:var(--shadow)}
+.sheet.narrow{max-width:32rem;margin:4rem auto}
+.sheet h1{margin-bottom:.6rem}.sheet h2{margin-top:2.25rem}.sheet table+h2,.sheet .tw+h2{margin-top:2.25rem}
+.login{display:flex;gap:.5rem;margin-top:1rem}
+.login input{flex:1;min-height:44px;padding:.6rem .9rem;font:inherit;color:inherit;background:transparent;border:1px solid var(--c-cache);border-radius:999px}
+.login button{min-height:44px;padding:.6rem 1.4rem;font:inherit;font-weight:600;background:var(--mark);color:var(--on-mark);border:0;border-radius:999px;cursor:pointer}
+
+@keyframes tileIn{from{opacity:0;transform:translateY(18px) scale(.93)}}
+@keyframes run{from{width:0}}
+@keyframes grow{from{transform:scaleY(0)}}
+@keyframes growx{from{transform:scaleX(0)}}
+@keyframes cellIn{from{opacity:0;transform:scale(.4)}}
+@keyframes sweep{from{--p:0}}
+@keyframes wiggle{0%,100%{transform:rotate(0)}25%{transform:rotate(-9deg) translateY(-3px)}75%{transform:rotate(9deg) translateY(-3px)}}
+@keyframes glow{0%,100%{filter:drop-shadow(0 0 0 rgba(217,119,6,0))}50%{filter:drop-shadow(0 0 7px rgba(217,119,6,.95))}}
+@keyframes drop{from{opacity:0;transform:translateY(-40px) rotate(-14deg)}}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(46,158,107,.55)}100%{box-shadow:0 0 0 10px rgba(46,158,107,0)}}
+@keyframes checker{to{background-position:0 24px}}
+@media (max-width:1000px){.bento{grid-template-columns:repeat(2,minmax(0,1fr))}.s3,.s4{grid-column:span 2}.r2{grid-row:auto}}
+@media (max-width:760px){.day-bars .day-button{min-width:44px}}
+@media (max-width:620px){main,.topbar{padding-left:16px;padding-right:16px}.bento{grid-template-columns:minmax(0,1fr)}.s2,.s3,.s4{grid-column:span 1}.finish{display:none}.hero{padding:24px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 """
 
 
@@ -342,18 +449,19 @@ def daily_chart(days, rng, dates=None, unit='day'):
     dates = dates or [time.strftime('%Y-%m-%d', time.gmtime(day0-i*86400)) for i in range(count-1,-1,-1)]
     top = max([sum((r[i] or 0) for i in (2,3,4)) for r in days if r[0] in dates] + [1])
     buttons = []
-    for date in dates:
+    zone = 'IST' if unit == 'hour' else 'UTC'
+    for k, date in enumerate(dates):
         r = by.get(date, (date,0,0,0,0,0,0,0))
-        info = (f'{date} · UTC\n{n(r[1])} total tokens · {usd(r[5])} estimated cost\n'
+        info = (f'{date} · {zone}\n{n(r[1])} total tokens · {usd(r[5])} estimated cost\n'
                 f'Input {n(r[2])} · Output {n(r[3])} · Cache {n(r[4])}\n'
-                f'Sessions {n(r[6])} · Active {dur(r[7])}') if date in by else f'{date} · UTC\nNo telemetry recorded for this {unit}.'
+                f'Sessions {n(r[6])} · Active {dur(r[7])}') if date in by else f'{date} · {zone}\nNo telemetry recorded for this {unit}.'
         stack = ''.join(f'<span class="s-{c}" style="height:{160*(v or 0)/top:.2f}px"></span>'
                         for v,c in ((r[3],'out'),(r[2],'in'),(r[4],'cache')))
         if not r[1]: stack = '<span class="zero"></span>'
-        buttons.append(f'<button type="button" class="day-button" aria-pressed="false" aria-label="{html.escape(info, quote=True)}" data-details="{html.escape(info, quote=True)}">{stack}</button>')
+        buttons.append(f'<button type="button" class="day-button" style="--k:{k}" aria-pressed="false" aria-label="{html.escape(info, quote=True)}" data-details="{html.escape(info, quote=True)}">{stack}</button>')
     return (f'<div class="daily-chart"><p class="note">Hover, tap, or focus a {unit} for exact values. Use arrow keys to move between {unit}s.</p>'
             + '<div class="day-bars">'+''.join(buttons)+'</div>'
-            +f'<div class="axis"><span>{dates[0]}</span><span>{dates[-1]} · UTC</span></div>'
+            +f'<div class="axis"><span>{dates[0]}</span><span>{dates[-1]} · {zone}</span></div>'
             +f'<p class="day-details" role="status" aria-live="polite">Select a {unit} to inspect tokens, cost, sessions, and active time.</p></div>')
 
 
@@ -361,59 +469,151 @@ def daily_chart(days, rng, dates=None, unit='day'):
 HOURS = [f"{h:02}:00" for h in range(24)]
 
 
+IST = "'+330 minutes'"  # hours of the day are shown in India time (UTC+5:30); days and ranges stay UTC
+
+
 def hourly_rows(db, friend, rng):
-    """Detail-page rows shaped like the daily ones: ('07:00', *AGG). UTC hour of day, summed over the range."""
-    return db.execute(f"SELECT strftime('%H:00',ts,'unixepoch') AS h, {AGG} FROM points WHERE friend=? AND ts>=? AND ts>0 GROUP BY h",
+    """Detail-page rows shaped like the daily ones: ('07:00', *AGG). IST hour of day, summed over the range."""
+    return db.execute(f"SELECT strftime('%H:00',ts,'unixepoch',{IST}) AS h, {AGG} FROM points WHERE friend=? AND ts>=? AND ts>0 GROUP BY h",
                       (friend, start_for(rng))).fetchall()
 
 
-def hourly_table(db, rng):
-    """Home page: one row per member, 24 UTC hour columns of tokens, shaded by share of the busiest cell."""
+def heatmap(db, rng):
+    """Home page: one row per member, 24 IST hour cells shaded by share of the busiest cell. Returns (html, busiest hour or None)."""
     grid = {(f, h): v for f, h, v in db.execute(
-        f"SELECT friend, strftime('%H:00',ts,'unixepoch'), SUM(value) FROM points WHERE {TOK} AND ts>=? AND ts>0 GROUP BY 1,2", (start_for(rng),))}
+        f"SELECT friend, strftime('%H:00',ts,'unixepoch',{IST}), SUM(value) FROM points WHERE {TOK} AND ts>=? AND ts>0 GROUP BY 1,2", (start_for(rng),))}
     peak = max(list(grid.values()) + [1])
     members = sorted({f for f, _ in grid}, key=lambda f: -sum(v for (g, _), v in grid.items() if g == f))
-    cell = lambda f, h: Safe(f'<span title="{html.escape(f)} {h} UTC: {n(grid.get((f, h)))} tokens" style="display:block;padding:.1rem .3rem;border-radius:4px;'
-                             f'background:rgba(80,140,210,{.08 + .75 * grid.get((f, h), 0) / peak:.2f})">{short(grid[f, h]) if (f, h) in grid else "·"}</span>')
-    return tbl(["UTC hour"] + [h[:2] for h in HOURS], [(link(f), *(cell(f, h) for h in HOURS)) for f in members])
+    rows = []
+    for f in members:
+        cells = "".join(
+            f'<i title="{html.escape(f)} {h} IST: {n(grid.get((f, h)))} tokens" style="--i:{k};--a:{.06 if (f, h) not in grid else .12 + .88 * grid[f, h] / peak:.2f}"></i>'
+            for k, h in enumerate(HOURS))
+        best = max(HOURS, key=lambda h: grid.get((f, h), 0))
+        rows.append(f'<div class="heatrow"><b>{link(f)}</b><div class="cells">{cells}</div><small>Peak {best}</small></div>')
+    totals = {h: sum(v for (_, g), v in grid.items() if g == h) for h in HOURS}
+    busiest = max(HOURS, key=lambda h: totals[h]) if grid else None
+    axis = "".join(f"<span>{h}</span>" for h in ("00:00", "06:00", "12:00", "18:00", "23:00"))
+    return "".join(rows) + f'<div class="heataxis"><b></b><div>{axis}</div><u></u></div>', busiest
 
 
 def layout(title, body):
+    nav = "" if title == "Sign in" else (
+        '<header class="topbar"><a class="logo" href="/"><i></i>Claude usage</a><nav aria-label="Main">'
+        f'<a href="/"{" aria-current=page" if title == "Claude usage" else ""}>Leaderboard</a>'
+        f'<a href="/explore"{" aria-current=page" if title.startswith("Telemetry") else ""}>Explore all telemetry</a></nav></header>')
     return ("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>{html.escape(title)}</title><link rel=icon href=data:,>"
-            + "<style>" + STYLE + telemetry.STYLE + "</style><main>" + ('<p><a href="/">Usage</a> · <a href="/explore">Explore all telemetry</a></p>' if title != "Sign in" else "") + body + "</main><script>" + UI_SCRIPT + "</script>")
+            + "<style>" + STYLE + telemetry.STYLE + "</style>" + nav + "<main>" + body + "</main><script>" + UI_SCRIPT + "</script>")
 
 
-NOTE = '<p class="note">Days are UTC. Cost is an API-price estimate, not what Pro charges.</p>'
+NOTE = '<p class="note">Days are UTC, hours of the day are IST. Cost is an API-price estimate, not what Pro charges.</p>'
 link = lambda f: Safe(f'<a href="/friend?name={quote(f)}">{html.escape(f)}</a>')
 
 
 # ---- pages ---------------------------------------------------------------------------------------------------------
+
+def svg(path):
+    return ('<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" '
+            f'stroke-linejoin="round" aria-hidden="true">{path}</svg>')
+
+
+ICONS = {
+    "tokens": svg('<path d="M12 3 3 8l9 5 9-5-9-5z"/><path d="m3 13 9 5 9-5"/>'),
+    "cost": svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v10M9.5 9.5c0-1 1-1.5 2.5-1.5s2.5.7 2.5 1.7c0 2.3-5 1.3-5 3.6 0 1 1 1.7 2.5 1.7s2.5-.5 2.5-1.5"/>'),
+    "sessions": svg('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/>'),
+    "active": svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+    "busy": svg('<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>'),
+}
+
+
+def tile(cls, inner, i):
+    return f'<section class="tile {cls}" style="--i:{i}">{inner}</section>'
+
+
+def num(v, kind, text, cls="num"):
+    """Final text is server-rendered; the page script counts up to it (data-count) unless motion is reduced."""
+    return f'<span class="{cls}" data-count="{float(v or 0):.4f}" data-fmt="{kind}">{text}</span>'
+
+
+def stat(i, label, value, kind, text, cls="", icon=None, extra=""):
+    head = f'<span class="ico">{ICONS[icon]}</span>' if icon else ""
+    return tile(f"stat {cls}", f'<div class="label">{head}{label}</div><div>{num(value, kind, text, "big")}{extra}</div>', i)
+
+
+def last_seen(db, friend=None):
+    last = db.execute("SELECT MAX(ts) FROM points" + (" WHERE friend=?" if friend else ""), (friend,) if friend else ()).fetchone()[0]
+    return last, (time.strftime('%d %b %Y, %H:%M UTC', time.gmtime(last)) if last else 'No metrics received')
+
+
+def spark(db):
+    """Tokens per UTC day for the last 14 days, all members."""
+    day0 = int(time.time()) // 86400 * 86400
+    by = dict(db.execute(f"SELECT date(ts,'unixepoch'), SUM(value) FROM points WHERE {TOK} AND ts>=? GROUP BY 1", (day0 - 13 * 86400,)))
+    vals = [by.get(time.strftime('%Y-%m-%d', time.gmtime(day0 - i * 86400)), 0) or 0 for i in range(13, -1, -1)]
+    top = max(vals + [1])
+    return '<div class="spark" role="img" aria-label="Tokens per day, last 14 days">' + "".join(
+        f'<span style="--i:{i};--h:{max(48 * v / top, 2):.0f}px"></span>' for i, v in enumerate(vals)) + "</div>"
+
 
 def lanes(rows, rng):
     _, vi, ci = RANGES[rng]
     ranked = sorted(rows, key=lambda r: -(r[vi] or 0))
     lead = max(ranked[0][vi] or 0, 1)
     return "".join(
-        f'<a class="lane" href="/friend?name={quote(r[0])}" style="--i:{i};--w:{100 * (r[vi] or 0) / lead:.1f}%;--h:{hue(r[0])}" '
+        f'<a class="lane{" first" if i == 0 else ""}" href="/friend?name={quote(r[0])}" '
         f'aria-label="{html.escape(r[0])}, rank {i + 1}, {n(r[vi])} tokens">'
-        f'<span class="rank">{i + 1}</span>{bib(r[0], 44)}<span class="name">{html.escape(r[0])}</span>'
-        f'<span class="run"><span class="bar"></span></span>'
-        f'<span class="val">{short(r[vi])}<small>{usd(r[ci])}</small></span></a>'
+        f'<span class="rank">{i + 1}</span><span class="name">{html.escape(r[0])}</span>'
+        f'<span class="runbox"><span class="runner" style="--i:{i};--w:{max(96 * (r[vi] or 0) / lead, 1):.1f}%;--h:{hue(r[0])}">'
+        f'<span class="bar"></span>{bib(r[0], 48)}</span></span>'
+        f'<span class="val">{num(r[vi], "short", short(r[vi]), "")}<small>{num(r[ci], "usd", usd(r[ci]), "")}</small></span></a>'
         for i, r in enumerate(ranked))
+
+
+def minimix(r):
+    """r: tokens, input, output, cache."""
+    total = max((r[1] or 0) + (r[2] or 0) + (r[3] or 0), 1)
+    parts = (("cache", r[3]), ("in", r[1]), ("out", r[2]))
+    label = ", ".join(f"{name} {100 * (v or 0) / total:.0f}%" for name, v in (("cache", r[3]), ("input", r[1]), ("output", r[2])))
+    return Safe(f'<span class="minimix" role="img" aria-label="{label}">'
+                + "".join(f'<span class="s-{c}" style="width:{100 * (v or 0) / total:.1f}%"></span>' for c, v in parts) + "</span>")
 
 
 def home(db, rng="7d"):
     rows = summary(db)
-    switch = "".join(f'<a href="/?range={k}"{" aria-current=page" if k == rng else ""}>{v[0]}</a>' for k, v in RANGES.items())
-    body = f'<header class="top"><h1>Who&rsquo;s using the Pro account</h1><nav class="range">{switch}</nav></header>' + NOTE
+    label = RANGES[rng][0]
+    last, stamp = last_seen(db)
+    dot = f'<span class="live{"" if last and time.time() - last < 6 * 3600 else " stale"}"></span>'
+    hero = tile("hero s2", f'<div><h1>Who&rsquo;s using the Pro account</h1><p class="note">{dot}Last recorded activity: {stamp}. '
+                           f'Days are UTC, hours of the day are IST. Cost is an API-price estimate, not what Pro charges.</p></div>{range_nav(rng)}', 0)
+    cover = tile("s4 wide", coverage(db, rng=rng), 10)
     if not rows:
-        return layout("Claude usage", body + coverage(db, rng=rng) + '<div class="track"><p class="empty">No one on the track yet. Add the telemetry settings to a '
-                      "friend's Claude Code and they'll show up here after their first prompt.</p></div>")
-    return layout("Claude usage", body + coverage(db, rng=rng) + f'<div class="track">{lanes(rows, rng)}</div><h2>Full breakdown · {RANGES[rng][0]}</h2>'
-                  + tbl(["friend"] + SUM_HEAD, [(link(r[0]), *fmt(r[1:])) for r in db.execute(
-                      f"SELECT friend, {AGG} FROM points WHERE ts>=? GROUP BY friend ORDER BY 2 DESC", (start_for(rng),))])
-                  + f"<h2>Hourly breakdown · {RANGES[rng][0]} · UTC</h2>" + hourly_table(db, rng))
+        return layout("Claude usage", '<div class="bento">' + hero + tile("trackt s2", '<p class="empty">No one on the track yet. Add the telemetry settings to a '
+                      "friend's Claude Code and they'll show up here after their first prompt.</p>", 1) + cover + "</div>")
+    t = db.execute(f"SELECT {AGG} FROM points WHERE ts>=?", (start_for(rng),)).fetchone()
+    total = max((t[1] or 0) + (t[2] or 0) + (t[3] or 0), 1)
+    a, b = 100 * (t[3] or 0) / total, 100 * ((t[3] or 0) + (t[1] or 0)) / total
+    heat, busiest = heatmap(db, rng)
+    track = tile("trackt s3 r2", f'<div class="head"><h2>The track</h2><span class="note">Open a lane for that member&rsquo;s page</span></div>'
+                                 f'<div class="lanes">{lanes(rows, rng)}<div class="finish" aria-hidden="true"></div></div>', 3)
+    table = tile("s3 wide", f"<h2>Full breakdown · {label}</h2>" + tbl(
+        ["Member", "Tokens", "Est. cost", "Sessions", "Active", "Input", "Output", "Token mix"],
+        [(link(r[0]), short(r[1]), usd(r[5]), n(r[6]), dur(r[7]), short(r[2]), short(r[3]), minimix(r[1:5])) for r in db.execute(
+            f"SELECT friend, {AGG} FROM points WHERE ts>=? GROUP BY friend ORDER BY 2 DESC", (start_for(rng),))]), 6)
+    donut = tile("donutbox", f'<h2>Where tokens come from</h2><div class="donut" role="img" style="--a:{a:.1f};--b:{b:.1f};--c:100" '
+                             f'aria-label="Cache {a:.0f}%, input {100 * (t[1] or 0) / total:.0f}%, output {100 * (t[2] or 0) / total:.0f}%">'
+                             f'<div><b data-count="{a:.4f}" data-fmt="pct">{a:.0f}%</b><small>from cache</small></div></div>'
+                             '<ul class="legend"><li><i class="s-cache"></i>Cache</li><li><i class="s-in"></i>Input</li><li><i class="s-out"></i>Output</li></ul>', 7)
+    when = tile("s3 wide", f'<h2>When people work · {label}</h2><p class="note" style="margin:0 0 1.25rem">Hour of day in IST (UTC+5:30). Darker means more tokens.</p>{heat}', 8)
+    busy = tile("stat soft", f'<div class="label"><span class="ico">{ICONS["busy"]}</span>Busiest hour</div><div><span class="big num">{busiest or "None yet"}</span>'
+                             '<p class="note">IST, all members combined</p></div>', 9)
+    return layout("Claude usage", '<div class="bento">' + hero
+                  + stat(1, "Tokens", t[0], "short", short(t[0]), icon="tokens", extra=spark(db))
+                  + stat(2, "Est. cost", t[4], "usd", usd(t[4]), "warm", "cost", '<p class="note">At API prices, not your Pro plan.</p>')
+                  + track
+                  + stat(4, "Sessions", t[5], "int", n(t[5]), icon="sessions")
+                  + stat(5, "Active time", t[6], "dur", dur(t[6]), "navy", "active")
+                  + table + donut + when + busy + cover + "</div>")
 
 
 def mix(r):
@@ -421,7 +621,7 @@ def mix(r):
     total = sum(v or 0 for *_, v in parts) or 1
     bar = "".join(f'<span class="s-{c}" style="width:{100 * (v or 0) / total:.2f}%"></span>' for c, _, v in parts)
     key = "".join(f'<li><i class="s-{c}"></i>{label} {short(v)} ({100 * (v or 0) / total:.0f}%)</li>' for c, label, v in parts)
-    return f'<div class="mix" aria-hidden="true">{bar}</div><ul class="legend">{key}</ul>'
+    return f'<div class="mixbar" aria-hidden="true">{bar}</div><ul class="legend">{key}</ul>'
 
 
 def chart(days):
@@ -460,31 +660,45 @@ def detail(db, friend, rng="all"):
         return None
     rank = [x[0] for x in sorted(rows, key=lambda x: -(x[2] or 0))].index(friend) + 1
     day0 = int(time.time()) // 86400 * 86400
+    label = RANGES[rng][0]
     days = db.execute(f"""SELECT date(ts,'unixepoch') AS d, {AGG} FROM points
         WHERE friend=? AND ts>=? GROUP BY d""", (friend, day0 - 29 * 86400)).fetchall()
-    models = db.execute(f"""SELECT model, SUM(CASE WHEN {TOK} THEN value END), SUM(CASE WHEN metric='cost.usage' THEN value END)
-        FROM points WHERE friend=? AND model IS NOT NULL GROUP BY model ORDER BY 2 DESC""", (friend,)).fetchall()
     period = db.execute(f"SELECT {AGG} FROM points WHERE friend=? AND ts>=?", (friend, start_for(rng))).fetchone()
     cache = db.execute("SELECT type, SUM(value) FROM points WHERE friend=? AND ts>=? AND metric='token.usage' GROUP BY type ORDER BY 2 DESC", (friend, start_for(rng))).fetchall()
     models = db.execute(f"SELECT model, {AGG} FROM points WHERE friend=? AND ts>=? GROUP BY model ORDER BY 2 DESC", (friend, start_for(rng))).fetchall()
-    stat = lambda label, v: f"<div><dt>{label}</dt><dd>{v}</dd></div>"
-    splits = "".join([stat("Today", short(r[1])), stat("7 days", short(r[2])), stat("All time", short(r[5])), stat("All-time est. cost", usd(r[9])),
-                      stat("All-time sessions", n(r[10])), stat("All-time active", dur(r[11]))])
-    return layout(friend, f'<p><a href="/">All members</a></p>'
-                  f'<div class="who">{bib(friend, 72)}<div><h1>{html.escape(friend)}</h1><p>Rank {rank} of {len(rows)} over the last 7 days</p></div></div>'
-                  f'<dl class="splits">{splits}</dl>' + NOTE + range_nav(rng, friend) + coverage(db, friend, rng)
-                  + f"<h2>Token mix · {RANGES[rng][0]}</h2>" + mix((friend,0,0,0,0,*period))
-                  + tbl(["Token type", "Tokens"], [( {"input":"Input (uncached)", "output":"Output", "cacheRead":"Cache read", "cacheCreation":"Cache write"}.get(t, t or "Unspecified"), n(v)) for t,v in cache])
-                  + ("<h2>Last 30 days</h2>" if rng == "all" else f"<h2>Daily usage · {RANGES[rng][0]}</h2>") + daily_chart(days, rng)
-                  + f"<h2>Hourly usage · {RANGES[rng][0]} · UTC</h2>" + daily_chart(hourly_rows(db, friend, rng), rng, HOURS, "hour")
-                  + "<details><summary>Daily values · last 30 days</summary>" + tbl(["UTC date"]+SUM_HEAD, [(d[0], *fmt(d[1:])) for d in reversed(sorted(days))]) + "</details>"
-                  + f"<h2>By model · {RANGES[rng][0]}</h2>" + tbl(["model"]+SUM_HEAD[:5], [(m[0] or "Unspecified", *fmt(m[1:])[:5]) for m in models]) + telemetry.usage_summary(db, friend))
+    last, _ = last_seen(db, friend)
+    dot = f'<span class="live{"" if last and time.time() - last < 6 * 3600 else " stale"}"></span>'
+    legend = '<ul class="legend"><li><i class="s-cache"></i>Cache</li><li><i class="s-in"></i>Input</li><li><i class="s-out"></i>Output</li></ul>'
+    types = {"input": "Input (uncached)", "output": "Output", "cacheRead": "Cache read", "cacheCreation": "Cache write"}
+    top = max([m[1] or 0 for m in models] + [1])
+    by_model = "".join(
+        f'<div class="mrow"><div class="mhead"><span class="mname">{html.escape(m[0] or "Unspecified")}</span>'
+        f'<span class="num">{short(m[1])} tokens, {usd(m[5])}</span></div>'
+        f'<div class="share"><span style="--w:{100 * (m[1] or 0) / top:.1f}%"></span></div></div>' for m in models)
+    chart_title = "Last 30 days" if rng == "all" else f"Daily usage · {label}"
+    return layout(friend, '<a class="back" href="/">&larr; All members</a><div class="bento">'
+                  + tile("s2 wide", f'<div class="who">{bib(friend, 96)}<div><h1>{html.escape(friend)}</h1>'
+                                    f'<p class="note">{dot}Rank {rank} of {len(rows)} over the last 7 days</p>{NOTE}</div></div>', 0)
+                  + stat(1, "Today", r[1], "short", short(r[1]))
+                  + stat(2, "7 days", r[2], "short", short(r[2]))
+                  + tile("s3 r2 wide", f"<h2>{chart_title}</h2>" + daily_chart(days, rng) + legend
+                         + "<details><summary>Daily values · last 30 days</summary>"
+                         + tbl(["UTC date"] + SUM_HEAD, [(d[0], *fmt(d[1:])) for d in reversed(sorted(days))]) + "</details>", 3)
+                  + stat(4, "All time", r[5], "short", short(r[5]), "navy")
+                  + stat(5, "All-time est. cost", r[9], "usd", usd(r[9]), "warm", extra='<p class="note">At API prices, not your Pro plan.</p>')
+                  + tile("s2 wide", f"<h2>Token mix · {label}</h2>" + range_nav(rng, friend) + mix((friend, 0, 0, 0, 0, *period))
+                         + tbl(["Token type", "Tokens"], [(types.get(t, t or "Unspecified"), n(v)) for t, v in cache]), 6)
+                  + tile("s2 wide", f"<h2>Hourly usage · {label} · IST</h2>" + daily_chart(hourly_rows(db, friend, rng), rng, HOURS, "hour"), 7)
+                  + tile("s2 wide", f"<h2>By model · {label}</h2>{by_model}", 8)
+                  + stat(9, "All-time sessions", r[10], "int", n(r[10]), "soft")
+                  + stat(10, "All-time active", r[11], "dur", dur(r[11]))
+                  + tile("s4 wide", coverage(db, friend, rng) + telemetry.usage_summary(db, friend), 11) + "</div>")
 
 
-LOGIN = layout("Sign in", '<h1>Claude Code usage</h1><p class="note">Enter the dashboard password.</p>'
+LOGIN = layout("Sign in", '<div class="sheet narrow"><h1>Claude Code usage</h1><p class="note">Enter the dashboard password.</p>'
                '<form class="login" method="post" action="/login"><input name="key" type="password" placeholder="Password" '
                'aria-label="Password" autofocus>'
-               "<button>Open dashboard</button></form>")
+               "<button>Open dashboard</button></form></div>")
 
 
 class H(BaseHTTPRequestHandler):
@@ -599,7 +813,7 @@ class H(BaseHTTPRequestHandler):
                         if nxt:
                             headers.append(("Link", f'<{nxt}>; rel="next"'))
                         return self.send(200, data, ctype, headers)
-                    return self.html(200, layout("Telemetry explorer", telemetry.page(db, q)))
+                    return self.html(200, layout("Telemetry explorer", '<div class="sheet">' + telemetry.page(db, q) + "</div>"))
                 except (ValueError, OverflowError):
                     return self.html(400, layout("Invalid filters", "<p>Check the dates and page number in your filters.</p>"))
             if u.path == "/":
@@ -636,7 +850,7 @@ def check():
 
     out = home(db)  # lanes are ranked and escaped
     assert out.index("name=rahul") < out.index("name=asha")
-    assert "&lt;b&gt;x" in out and "<b>x" not in out and 'class="bib"' in out and "Hourly breakdown" in out
+    assert "&lt;b&gt;x" in out and "<b>x" not in out and 'class="bib"' in out and "When people work" in out and "IST" in out and "data-count=" in out
     db.execute("INSERT INTO points VALUES(?,?,?,?,?,?)", (int(time.time()) - 20 * 86400, "oldie", "token.usage", "input", "m", 10000.0))
     assert home(db, "all").index("name=oldie") < home(db, "all").index("name=rahul")  # range re-ranks
     assert home(db, "today").index("name=rahul") < home(db, "today").index("name=oldie")
@@ -645,7 +859,7 @@ def check():
     assert "No one on the track yet" in home(empty)
 
     d = detail(db, "rahul")
-    assert d.count('class="day-button"') == 30 + 24 and "Hourly usage" in d
+    assert d.count('class="day-button"') == 30 + 24 and "Hourly usage" in d and "· IST" in d
     assert "All members" in d and "$0.50" in d and "150" in d and ">m<" in d and "Rank 1 of" in d
     assert "150 total tokens" in d and "data-details=" in d and "Unavailable" in d
     assert "&lt;b&gt;x" in detail(db, "<b>x") and detail(db, "nobody") is None

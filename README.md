@@ -38,5 +38,5 @@ usage; it cannot read the dashboard.
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Bundled fonts (Archivo, Big Shoulders) are under the
+MIT, see [LICENSE](LICENSE). Bundled fonts (Fira Sans, Fira Code, Big Shoulders) are under the
 SIL Open Font License 1.1 (https://openfontlicense.org); their copyright belongs to their authors.
